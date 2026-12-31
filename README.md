@@ -1,6 +1,6 @@
 # Slipstream
 
-Follow a curve through a deep blue channel. Broad shafts of teal and white light sweep past as you bank into each turn.
+Bank through a deep blue channel at speed. Pinpoints of light gather in the distance, then flare into white and ice-blue trails as they rush past.
 
 ![Slipstream rendered in Metal](Docs/preview.jpg)
 

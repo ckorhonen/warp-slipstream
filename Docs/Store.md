@@ -2,7 +2,7 @@
 
 **Bank through ribbons of light**
 
-Follow a curve through a deep blue channel. Broad shafts of teal and white light sweep past as you bank into each turn. Let the current carry you from side to side, or hold your course to port or starboard.
+Bank through a deep blue channel at speed. Pinpoints of light gather in the distance, then flare into white and ice-blue trails as they rush past. Let the current carry you from side to side, or hold your course to port or starboard.
 
 Each frame is drawn live on your device. On Apple TV, press the center of the remote to choose a preset or fine-tune speed, light and color. Start a sleep timer for a quiet wind-down. On Mac, use full screen for an uninterrupted view, or pause and save a frame as a PNG.
 
