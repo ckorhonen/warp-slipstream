@@ -2,11 +2,11 @@
 
 Bank through shafts of blue light. Clusters of distant stars give way to bright, fast trails as the current turns.
 
-**[Download Slipstream for macOS](https://github.com/ckorhonen/warp-slipstream/releases/latest/download/slipstream-macOS.zip)** · [15-second preview](https://github.com/ckorhonen/warp-slipstream/releases/latest/download/slipstream-1080p60.mp4) · [Disk image and checksums](https://github.com/ckorhonen/warp-slipstream/releases/latest)
+**[Download Slipstream for macOS](https://github.com/ckorhonen/warp-slipstream/releases/latest/download/slipstream-macOS.zip)** · [Watch 1.0 (MP4)](https://github.com/ckorhonen/warp-slipstream/releases/latest/download/slipstream-1080p60.mp4) · [Disk image and checksums](https://github.com/ckorhonen/warp-slipstream/releases/latest)
 
-The image below shows the [1.1 preview](https://github.com/ckorhonen/warp-slipstream/releases/tag/mac-v1.1.0-rc.3). The stable download is version 1.0.
+**[Watch 1.1 (MP4)](https://github.com/ckorhonen/warp-slipstream/releases/download/mac-v1.1.0-rc.3/slipstream-1080p60.mp4)** · [Download the 1.1 preview](https://github.com/ckorhonen/warp-slipstream/releases/tag/mac-v1.1.0-rc.3) · The image below shows this version.
 
-![Slipstream rendered in Metal](Docs/preview.jpg)
+[![Slipstream rendered in Metal. Watch the 15-second preview.](Docs/preview.jpg)](https://github.com/ckorhonen/warp-slipstream/releases/download/mac-v1.1.0-rc.3/slipstream-1080p60.mp4)
 
 [Build checks](Docs/Verification.md) · [Apple TV controls](#apple-tv) · [Mac viewer](#mac-viewer)
 
