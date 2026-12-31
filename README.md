@@ -1,6 +1,6 @@
 # Slipstream
 
-Bank through a deep blue channel at speed. Pinpoints of light gather in the distance, then flare into white and ice-blue trails as they rush past.
+Bank through shafts of blue light. Clusters of distant stars give way to bright, fast trails as the current turns.
 
 ![Slipstream rendered in Metal](Docs/preview.jpg)
 
