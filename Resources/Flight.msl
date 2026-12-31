@@ -38,7 +38,8 @@ float slipBank(float t,uint mode) {
     return heading+.11*sin(.43*t);
 }
 float2 slipCourse(float t,uint mode) {
-    return float2(.062*slipBank(t,mode),.036*cos(.37*t));
+    return float2(-.106+.112*slipBank(t,mode)+.065*sin(.34*t+.8),
+                  .041*cos(.37*t));
 }
 
 // C1 interpolation in each lattice cell. Rotate each octave to hide the axes.
@@ -77,54 +78,78 @@ fragment half4 skyFragment(float4 pos [[position]], constant FlightUniforms &u [
     float unit=min(u.resolution.x,u.resolution.y);
     float2 p=(pos.xy-u.resolution*(.5+slipCourse(t,u.mode)))/unit;
     float bank=slipBank(t,u.mode);
-    float r=length(p);
-    float travel=slipDistance(t);
-    float z=log2(.028+r)-travel;
-    float yaw=.076*r*bank+.064*sin(.43*t);
-    float2 v=p+float2(.174*bank,.052*sin(.73*t))*r*r;
-    float2 d=(v*cos(yaw)+float2(-v.y,v.x)*sin(yaw))*rsqrt(.0012+dot(v,v));
 
-    // Each layer has its own parallax. All angular coordinates wrap.
-    float2 wall=slipSmoke(noise,2.9*d+float2(.113*z,.051*z)+float2(17.5,8.8));
-    float2 wake=slipTurbulence(noise,4.1*d+.62*wall+float2(-.24*z,.33*z));
-    float2 stream=slipSmoke(noise,7.7*d+.54*wall+float2(.069*z,-.071*z));
-    float2 ribbon=slipSmoke(noise,16.1*d+.33*stream+float2(.091*z,.18*z));
-    float2 strand=slipSmoke(noise,38.9*d+.61*ribbon+float2(-.16*z,.26*z));
-    float2 fibre=slipSmoke(noise,92.2*d+.62*strand+float2(.27*z,.47*z));
-    float2 spray=slipSmoke(noise,168.3*d+.49*fibre+float2(-.57*z,.73*z));
-    float2 front=slipSmoke(noise,d*3.45+float2(.48*z,-.14*z)+.64*wall);
-    float softness=.62+.38*smoothstep(.026,.25,r);
-    float columns=.67*wall.x+.43*stream.x+.19*ribbon.x+.092*strand.y+.035*fibre.x;
-    float fold=powr(saturate(.36+.57*wall.y+.57*stream.y+.18*wake.x+.13*ribbon.y),3.);
-    float flicker=saturate(.59+.47*front.x+.26*wake.y);
-    float cut=powr(saturate(.18+.66*ribbon.x+.65*strand.x+.51*fibre.y),4.);
-    float dust=powr(saturate(.21+.63*strand.y+.41*fibre.x+.53*spray.y),5.);
-    // Light through different gaps in the wall. Flow speed is independent
-    // of the slow change in course and the direction of the light source.
-    float angle=1.42*sin(.38*t)+.45*sin(.74*t)-.79+.192*t;
-    float2 sun=float2(cos(angle),sin(angle));
-    float side=dot(d,sun);
-    float aperture=.58-.52*side+.26*sin(1.49*t+1.42*d.y)+.18*wall.x;
-    float shaft=saturate(.415+columns+.083*wake.y)*max(0.,aperture);
-    float fog=saturate(.5+.68*wake.x+.26*wall.x+.23*front.x);
-    float structure=max(.04,shaft*shaft*1.47+.77*fold+.32*cut+.28*dust);
-    float strength=structure*(.61+.78*flicker)*softness*(.68+.32*u.density);
-    float3 c=float3(.002,.011,.034)+float3(.017,.049,.092)*fog;
-    c+=float3(.019,.102,.189)*(.28+.29*side+.39*flicker)*(.71+.41*wall.y);
-    c+=u.glow*(float3(.044,.341,.478)*strength+float3(.517,.481,.409)*strength*strength);
-    // A broader second layer of backscatter softens the collimated shafts.
-    float gleam=saturate(.43+.63*wall.x+.29*stream.x+.19*front.y);
-    c+=float3(.141,.220,.253)*gleam*gleam*max(0.,aperture)*u.glow;
-    float fill=exp2(-length(p*float2(.79,1.18))*7.3);
-    float haze=exp2(-length(p*float2(.92,1.12))*30.);
-    c+=float3(.066,.205,.342)*fill*(1.1+.41*wall.x+.35*wake.x)*u.glow;
-    c+=float3(.81,.83,.843)*haze*(1.+.27*front.y)*u.glow;
-    float flare=exp2(-abs(p.y)*169.-abs(p.x)*4.6)+.48*exp2(-abs(p.y)*486.-abs(p.x)*2.2);
-    c+=float3(.039,.088,.126)*flare*u.glow*(.77+.32*cos(2.*t));
-    c*=1.-.31*smoothstep(.56,1.27,r);
+    // The viewer rides a bent, off-axis navy channel.  The moving vanishing
+    // point keeps the light oblique and prevents a pinwheel locked to center.
+    float2 vanish=float2(-.051+.034*sin(.41*t)+.021*bank,
+                         .022+.032*cos(.29*t+.7));
+    float2 ray=p-vanish;
+    // The near bank crosses the sightline before the distant channel.
+    // Shear by depth so the broad curtain passes across the viewer.
+    float nearWall=dot(ray,ray)*rsqrt(.24+dot(ray,ray));
+    ray-=nearWall*float2(.305+.16*sin(.65*t)-.19*bank,
+                         -.132+.146*cos(.47*t));
+    float r=length(ray);
+    float2 d=ray*rsqrt(.0036+dot(ray,ray));
+    float travel=slipDistance(t);
+    float z=log2(.024+r)-travel;
+
+    // Broad clouds are slow and transparent; the finer layers only break up
+    // the edges of the shafts, leaving real dark gaps between them.
+    float2 wall=slipSmoke(noise,2.35*d+float2(.17*z,-.11*z)+float2(17.5,8.8));
+    float2 wake=slipTurbulence(noise,4.05*d+.58*wall+float2(-.27*z,.34*z));
+    float2 stream=slipSmoke(noise,8.4*d+.47*wall+float2(.078*z,-.082*z));
+    float2 ribbon=slipSmoke(noise,17.8*d+.35*stream+float2(.11*z,.19*z));
+    float2 strand=slipSmoke(noise,42.2*d+.56*ribbon+float2(-.18*z,.29*z));
+    float2 front=slipSmoke(noise,3.65*d+float2(.51*z,-.17*z)+.62*wall);
+
+    float angle=r>1e-6 ? atan2(d.y,d.x) : 0.;
+    float bend=.31*sin(1.17*z+2.1*wall.x+.30*t)
+              +.14*sin(2.31*z-3.2*wall.y-.40*t)+.075*bank;
+    float warped=angle+bend+.14*sin(2.2*d.x+1.7*z+.7*wall.y)
+                +.06*sin(3.1*d.y-.9*z);
+    // Angular harmonics must agree on both sides of the atan2 branch cut.
+    // Phase modulation keeps the gaps irregular without splitting the sky.
+    float phase=warped+.08*sin(warped);
+    float broad=powr(saturate(.5+.5*cos(3.*phase+.44*z+.55*wall.y)),2.35);
+    float split=powr(saturate(.5+.5*cos(6.*phase-.37*z+1.4*stream.x)),6.4);
+    float hair=powr(saturate(.5+.5*cos(12.*phase+.90*z+1.8*strand.y)),14.);
+    float gapField=.5+.52*wall.x+.36*stream.y+.18*front.x;
+    float gap=smoothstep(.18,.72,gapField);
+    float sideBias=saturate(.56+.35*d.x-.16*bank+.12*sin(1.3*z+wall.y));
+    float depthFade=smoothstep(.024,.085,r);
+    float shaft=saturate(.88*broad+.38*split+.15*hair);
+    shaft*=mix(.09,1.,gap)*(.62+.38*sideBias)*depthFade;
+
+    // A lower-frequency passing sheet makes the broad bands read as curved
+    // translucent light, while the masks preserve a deep channel in between.
+    float pass=powr(saturate(.5+.5*cos(2.*phase-.54*z+1.1*wall.y)),1.72);
+    pass*=depthFade*mix(.18,1.,smoothstep(.22,.75,.5+.6*stream.x+.22*wake.y));
+    float right=smoothstep(-.05,.72,d.x+.10*bank);
+    float left=1.-smoothstep(-.70,.08,d.x-.10*bank);
+    float sweepA=powr(saturate(.5+.5*cos(1.*phase+.73*z+.6*wall.x)),1.65)*right;
+    float sweepB=powr(saturate(.5+.5*cos(1.*phase-.51*z+.8*wall.y)),2.05)*left;
+    float sweeping=(.34*sweepA+.28*sweepB)*mix(.18,1.,gap)*depthFade;
+    float fog=saturate(.26+.46*wall.x+.22*wake.x+.18*front.y);
+    float fold=saturate(.46+.55*wall.y+.34*wake.y+.18*ribbon.x);
+    float flicker=saturate(.55+.40*front.x+.23*wake.y);
+    float dust=powr(saturate(.19+.59*strand.y+.42*ribbon.x),4.);
+    float strength=(.58*shaft+.29*pass+.22*sweeping+.13*fold+.08*dust)
+                  *( .66+.72*flicker)*( .70+.30*u.density);
+
+    float3 c=float3(.002,.009,.030)+float3(.014,.045,.095)*fog;
+    c+=float3(.013,.084,.176)*(.14+.58*shaft+.30*pass+.20*sweeping)*(.70+.30*wall.y);
+    c+=u.glow*(float3(.021,.214,.354)*strength
+             +float3(.092,.220,.264)*strength*strength);
+    // Keep the sightline dark blue rather than washing it to white.
+    float core=exp2(-r*13.5);
+    c+=float3(.007,.031,.068)*core*(.36+.38*wall.x)*u.glow;
+    float flare=exp2(-abs(p.y+.06*sin(.23*t))*147.-abs(p.x+vanish.x)*5.1);
+    c+=float3(.016,.069,.124)*flare*u.glow*(.74+.26*cos(2.*t));
+    c*=1.-.34*smoothstep(.56,1.28,r);
     float3 excess=max(c-.72,0.);
     c=min(c,.72)+.28*(1.-exp(-excess/.28));
-    c+=slipSmoke(noise,pos.xy).x*.008;
+    c+=slipSmoke(noise,pos.xy).x*.006;
     return half4(half3(finishColor(max(c,float3(0.)),u)),1.);
 }
 
@@ -133,7 +158,7 @@ fragment half4 skyFragment(float4 pos [[position]], constant FlightUniforms &u [
 float2 slipPosition(float2 direction, float r, float bank, float t) {
     float angle = -.076 * bank * r - .064*sin(.43*t);
     float2 ray = direction*cos(angle) + float2(-direction.y,direction.x)*sin(angle);
-    float2 bend = float2(.174*bank,.052*sin(.73*t));
+    float2 bend = float2(.174*bank-.146-.081*sin(.65*t),.064+.067*sin(.73*t));
     return r * (ray - bend * r * rsqrt(1.+.44*r*r));
 }
 
