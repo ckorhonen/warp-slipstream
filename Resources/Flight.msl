@@ -26,70 +26,41 @@ float3 finishColor(float3 rgb, constant FlightUniforms &u) {
 vertex float4 skyVertex(uint v [[vertex_id]]) {
     return float4(float2(v == 1 ? 3. : -1., v == 2 ? 3. : -1.), 0., 1.);
 }
+// Integrate the changing speed so a surge never reverses the flow.
+float slipDistance(float t) {
+    return 3.62*t + .54*sin(t*1.06) + .202*sin(t*2.21);
+}
+
+// First-person path through a curved channel. Keep the focus just ahead
+// of the viewer even at the widest point of a bank.
+float slipBank(float t,uint mode) {
+    float heading=mode==0u ? sin(.31*t)*.86+.14*sin(.8*t) : (mode==1u?-.91:.91);
+    return heading+.11*sin(.43*t);
+}
+float2 slipCourse(float t,uint mode) {
+    return float2(.062*slipBank(t,mode),.036*cos(.37*t));
+}
 
 // C1 interpolation in each lattice cell. Rotate each octave to hide the axes.
-float2 smoke(texture2d<float> n, float2 x) {
+float2 slipSmoke(texture2d<float> n, float2 x) {
     float2 f = fract(x);
-    float2 v = floor(x)+f*f*(3.f-2.f*f);
-    return n.sample(tiled,(v+.5f)/256.f).xy-.5f;
+    float2 v = floor(x) + f * f * (3.f - 2.f * f);
+    return n.sample(tiled, (v + .5f) / 256.f).xy - .5f;
 }
-float2 turbulence(texture2d<float> n, float2 p) {
-    const float2x2 r = float2x2(float2(1.53,1.38),float2(-1.38,1.53));
-    float2 d = smoke(n,p);
+
+float2 slipTurbulence(texture2d<float> n, float2 p) {
+    const float2x2 r = float2x2(float2(1.53, 1.38), float2(-1.38, 1.53));
+    float2 d = slipSmoke(n, p);
     float a = .54;
-    for (int i=0;i<5;i++) {
-        p = r*p + float2(18.73,31.76);
-        d += a*smoke(n,p);
+    for (int i = 0; i < 5; i++) {
+        p = r * p + float2(18.73, 31.76);
+        d += a * slipSmoke(n, p);
         a *= .535;
     }
     return d;
 }
-// Curved light paths are parameterized on a closed cylinder. The unit direction
-// stays continuous across the angle seam. Depth advances towards the observer.
-float2 bearing(float t, uint course) {
-    float sway=course==0 ? -.17+.22*sin(.114*t-.8) : (course==1 ? -.30 : .30);
-    return float2(sway+.024*sin(.37*t),.026+.047*sin(t*.22+.63));
-}
-fragment half4 skyFragment(float4 pos [[position]],constant FlightUniforms &u [[buffer(0)]],
-                            texture2d<float> noise [[texture(1)]]) {
-    float t=u.time+64.*u.epoch;
-    float2 vp=bearing(t,u.mode);
-    float2 q=(pos.xy-u.resolution*(.5+vp))/min(u.resolution.x,u.resolution.y);
-    float r=max(.0001,length(q));
-    float2 dir=q/r;
-    float z=log2(.028+r)*.71-t*1.67;
-    float bend=(.086*sin(.86*t+1.68*r)+.04*sin(.64*t-3.7*r))*r+.046*z/(abs(z)+1.);
-    float2 d=dir+float2(-dir.y,dir.x)*bend;
-    // Skimming each layer at a different radius produces streaked cirrus,
-    // bright caustic ribbons and occasional narrow lines of direct light.
-    float2 cloud=turbulence(noise, d*2.82+float2(.14,.16)*z+6.21);
-    float2 wall=d*(6.31+.27*cloud.x)+float2(z*.25,-z*.18)+.27*cloud;
-    float2 light=turbulence(noise,wall);
-    float2 strand=turbulence(noise,d*35.52+light*.64+float2(.33*z,-.56*z));
-    float fibers=smoke(noise,d*139.+float2(1.23,-.29)*z).y;
-    float bank=(u.mode==2u ? -d.x : d.x);
-    float upper=exp2(-4.4*(1.+dot(float2(bank,d.y),normalize(float2(.14,1.)))));
-    float edge=exp2(-9.*(1.+dot(float2(bank,d.y),normalize(float2(-.56,1.)))));
-    float pool=exp2(-10.4*(1.+dot(float2(bank,d.y),normalize(float2(-.39,-1.)))));
-    float envelope=.13+1.13*upper+.46*edge+.43*pool;
-    float shafts=max(.038,.48+.58*cloud.x+.54*light.x+.19*light.y+.21*strand.x+.057*fibers);
-    shafts = powr(shafts,1.35);
-    float broad=.46+.27*cloud.y+.46*light.y+.07*strand.y;
-    float wave=1.0+.105*sin(z*3.9+4.0*cloud.y)+.044*sin(z*8.1+4.*light.x);
-    float energy=envelope*shafts*wave*(.38+u.density*.59)*u.glow;
-    float3 col=float3(.009,.032,.076)+max(0.,broad)*float3(.014,.084,.14);
-    col += float3(.115,.55,.91)*energy;
-    col += float3(.57,.43,.35)*smoothstep(.31,1.47,energy);
-    float core=exp2(-r*16.);
-    col+=float3(.27,.61,.76)*core*(.37+upper+.21*broad)*u.glow;
-    col+=float3(.042,.13,.27)*exp2(-r*4.)*(.61+cloud.y);
-    col=mix(col,float3(.23,.55,.77)*(.77+.17*cloud.y),.86*exp2(-r*104.));
-    col*=1.-.27*smoothstep(.65,1.85,r);
-    col+=smoke(noise,pos.xy).x*.008;
-    return half4(half3(finishColor(col,u)),1.);
-}
 
-float ss_hash(uint x) {
+float slipHash(uint x) {
     x ^= x >> 16;
     x *= 0x7feb352du;
     x ^= x >> 15;
@@ -97,62 +68,161 @@ float ss_hash(uint x) {
     return float(x ^ (x >> 16)) * (1.0 / 4294967295.0);
 }
 
+
+// At a great distance the filaments disappear in blue scatter. Closer in,
+// narrow sheaves of light run alongside the camera through uneven fog.
+fragment half4 skyFragment(float4 pos [[position]], constant FlightUniforms &u [[buffer(0)]],
+                           texture2d<float> noise [[texture(1)]]) {
+    float t=u.time+64.*u.epoch;
+    float unit=min(u.resolution.x,u.resolution.y);
+    float2 p=(pos.xy-u.resolution*(.5+slipCourse(t,u.mode)))/unit;
+    float bank=slipBank(t,u.mode);
+    float r=length(p);
+    float travel=slipDistance(t);
+    float z=log2(.028+r)-travel;
+    float yaw=.076*r*bank+.064*sin(.43*t);
+    float2 v=p+float2(.174*bank,.052*sin(.73*t))*r*r;
+    float2 d=(v*cos(yaw)+float2(-v.y,v.x)*sin(yaw))*rsqrt(.0012+dot(v,v));
+
+    // Each layer has its own parallax. All angular coordinates wrap.
+    float2 wall=slipSmoke(noise,2.9*d+float2(.113*z,.051*z)+float2(17.5,8.8));
+    float2 wake=slipTurbulence(noise,4.1*d+.62*wall+float2(-.24*z,.33*z));
+    float2 stream=slipSmoke(noise,7.7*d+.54*wall+float2(.069*z,-.071*z));
+    float2 ribbon=slipSmoke(noise,16.1*d+.33*stream+float2(.091*z,.18*z));
+    float2 strand=slipSmoke(noise,38.9*d+.61*ribbon+float2(-.16*z,.26*z));
+    float2 fibre=slipSmoke(noise,92.2*d+.62*strand+float2(.27*z,.47*z));
+    float2 spray=slipSmoke(noise,168.3*d+.49*fibre+float2(-.57*z,.73*z));
+    float2 front=slipSmoke(noise,d*3.45+float2(.48*z,-.14*z)+.64*wall);
+    float softness=.62+.38*smoothstep(.026,.25,r);
+    float columns=.67*wall.x+.43*stream.x+.19*ribbon.x+.092*strand.y+.035*fibre.x;
+    float fold=powr(saturate(.36+.57*wall.y+.57*stream.y+.18*wake.x+.13*ribbon.y),3.);
+    float flicker=saturate(.59+.47*front.x+.26*wake.y);
+    float cut=powr(saturate(.18+.66*ribbon.x+.65*strand.x+.51*fibre.y),4.);
+    float dust=powr(saturate(.21+.63*strand.y+.41*fibre.x+.53*spray.y),5.);
+    // Light through different gaps in the wall. Flow speed is independent
+    // of the slow change in course and the direction of the light source.
+    float angle=1.42*sin(.38*t)+.45*sin(.74*t)-.79+.192*t;
+    float2 sun=float2(cos(angle),sin(angle));
+    float side=dot(d,sun);
+    float aperture=.58-.52*side+.26*sin(1.49*t+1.42*d.y)+.18*wall.x;
+    float shaft=saturate(.415+columns+.083*wake.y)*max(0.,aperture);
+    float fog=saturate(.5+.68*wake.x+.26*wall.x+.23*front.x);
+    float structure=max(.04,shaft*shaft*1.47+.77*fold+.32*cut+.28*dust);
+    float strength=structure*(.61+.78*flicker)*softness*(.68+.32*u.density);
+    float3 c=float3(.002,.011,.034)+float3(.017,.049,.092)*fog;
+    c+=float3(.019,.102,.189)*(.28+.29*side+.39*flicker)*(.71+.41*wall.y);
+    c+=u.glow*(float3(.044,.341,.478)*strength+float3(.517,.481,.409)*strength*strength);
+    // A broader second layer of backscatter softens the collimated shafts.
+    float gleam=saturate(.43+.63*wall.x+.29*stream.x+.19*front.y);
+    c+=float3(.141,.220,.253)*gleam*gleam*max(0.,aperture)*u.glow;
+    float fill=exp2(-length(p*float2(.79,1.18))*7.3);
+    float haze=exp2(-length(p*float2(.92,1.12))*30.);
+    c+=float3(.066,.205,.342)*fill*(1.1+.41*wall.x+.35*wake.x)*u.glow;
+    c+=float3(.81,.83,.843)*haze*(1.+.27*front.y)*u.glow;
+    float flare=exp2(-abs(p.y)*169.-abs(p.x)*4.6)+.48*exp2(-abs(p.y)*486.-abs(p.x)*2.2);
+    c+=float3(.039,.088,.126)*flare*u.glow*(.77+.32*cos(2.*t));
+    c*=1.-.31*smoothstep(.56,1.27,r);
+    float3 excess=max(c-.72,0.);
+    c=min(c,.72)+.28*(1.-exp(-excess/.28));
+    c+=slipSmoke(noise,pos.xy).x*.008;
+    return half4(half3(finishColor(max(c,float3(0.)),u)),1.);
+}
+
+// Project each trail at both ends of its exposure. The lateral displacement
+// grows with depth, following the bank in the surrounding light.
+float2 slipPosition(float2 direction, float r, float bank, float t) {
+    float angle = -.076 * bank * r - .064*sin(.43*t);
+    float2 ray = direction*cos(angle) + float2(-direction.y,direction.x)*sin(angle);
+    float2 bend = float2(.174*bank,.052*sin(.73*t));
+    return r * (ray - bend * r * rsqrt(1.+.44*r*r));
+}
+
 struct SlipstreamStar {
     float4 position [[position]];
     float2 uv;
+    float2 size [[flat]];
     float3 tint [[flat]];
     float intensity [[flat]];
+    float flare [[flat]];
+    float focus [[flat]];
 };
 
 vertex SlipstreamStar starVertex(uint v [[vertex_id]], uint i [[instance_id]],
                                  constant FlightUniforms &u [[buffer(0)]]) {
-    float t = u.time + 64.0 * u.epoch;
-    uint key = uint(i) * 0x9e3779b9u + 0x85ebca6bu;
-    float2 center=u.resolution*(.5+bearing(t,u.mode));
-    float angle = mix(-1.22, 1.22, ss_hash(key + 7u));
-    angle += 0.10 * sin(t * 0.17 + ss_hash(key + 9u) * 6.2831853);
-    float2 direction = float2(cos(angle), sin(angle));
-    float cycle = fract(t * mix(0.085, 0.18, ss_hash(key + 13u)) + ss_hash(key + 17u));
-    float radius = mix(u.resolution.y * 0.31, max(u.resolution.y * 1.02, u.resolution.x * 0.52), cycle);
-    float length = (u.resolution.y/720.) * mix(5.0, 31.0, ss_hash(key + 19u));
-    float2 head = center + direction * radius;
-    float2 tail = center + direction * max(2.0, radius - length);
-    float2 along = normalize(head - tail);
-    float2 across = float2(-along.y, along.x);
-    float2 corner = float2(float(v & 1u), float(v >> 1u));
-    float width = max(.95,u.resolution.y/1024.) * mix(.78, 1.55, ss_hash(key + 23u));
-    float2 point = mix(tail, head, corner.x)
-                 + across * ((corner.y * 2.0 - 1.0) * width);
-    float2 clip = point / max(1.0, u.resolution) * 2.0 - 1.0;
+    float t = u.time + 64.*u.epoch;
+    float unit = min(u.resolution.x,u.resolution.y);
+    float bank = slipBank(t,u.mode);
+    uint key = i * 0x9e3779b9u + 0x85ebca6bu;
+    float band = slipHash(key+1u);
+    bool distant = band < .703;
+    bool close = band > .957;
+    float rate = mix(.147,.287,slipHash(key+2u)) * (distant ? .54 : (close ? 1.38 : 1.));
+    float cycle = slipDistance(t)*rate + slipHash(key+3u);
+    float age = fract(cycle);
+    // A new trajectory and magnitude on every pass, including the slow stars.
+    uint seed = key + uint(cycle)*0x6a09e667u;
+    float angle = 6.2831853*slipHash(seed+4u);
+    float2 direction = float2(cos(angle),sin(angle));
+    float magnitude = powr(slipHash(seed+5u),2.35);
+    float scatter = slipHash(seed+6u);
+    float focus = slipHash(seed+10u);
+    // Small knots of dust pass at irregular intervals. Membership and
+    // magnitude are fixed for the lifetime of a star, even during a turn.
+    float launch = (floor(cycle)-slipHash(key+3u))/rate;
+    float pocket = .5+.5*sin(.97*launch+1.95*sin(angle*2.)+.74*sin(.53*launch));
+    float birth = mix(.046,.141,slipHash(seed+7u));
+    float r = birth * powr(2.26/birth,age);
+    float approach = smoothstep(.09,.82,r);
+    float exposure = distant ? mix(.004,.045,scatter*scatter) :
+                   (close ? mix(.125,.346,scatter) : mix(.053,.195,scatter));
+    float2 head = slipPosition(direction,r,bank,t);
+    float2 tail = slipPosition(direction,r*(1.-exposure),bank,t);
+    float2 delta = (head-tail)*unit;
+    float span = max(.001,length(delta));
+    float2 axis = delta/span;
+    float2 perp = float2(-axis.y,axis.x);
+    float apparent = distant ? mix(.42,1.08,magnitude) :
+                   (close ? mix(1.26,3.62,magnitude) : mix(.54,1.52,magnitude));
+    float width = apparent*(.57+1.58*approach)*unit/1080.;
+    float pad = max(3.2,width*8.25);
+    float2 corner = float2(float(v&1u),float(v>>1u)*2.-1.);
+    float2 uv = float2(mix(-pad,span+pad,corner.x),corner.y*pad);
+    float2 pixel = u.resolution*(.5+slipCourse(t,u.mode)) + tail*unit + axis*uv.x + perp*uv.y;
 
-    float white = step(0.89, ss_hash(key + 29u));
-    float3 tint = mix(float3(0.18, 0.67, 0.94), float3(0.74, 0.94, 1.0), white);
-    float pulse = 0.63 + 0.37 * sin(t * (2.2 + ss_hash(key + 31u) * 2.4)
-                                      + ss_hash(key + 37u) * 6.2831853);
-    float intensity = mix(0.12, 0.76, powr(ss_hash(key + 41u), 4.0)) * pulse;
-    intensity *= mix(0.75, 1.45, clamp((u.glow - 0.4) / 1.2, 0.0, 1.0));
-
+    float temp = slipHash(seed+8u);
+    float3 tint = mix(float3(.115,.503,1.13),float3(.57,1.09,1.13),temp);
+    tint = mix(tint,float3(1.08,.986,.922),smoothstep(.779,1.,temp));
+    float light = distant ? .24+.69*magnitude : (close ? .63+1.04*magnitude : .35+.96*magnitude);
+    light *= (.62+.51*approach)*smoothstep(0.,.143,age)*(1.-smoothstep(.9,1.,age));
+    light *= .39+.84*pocket;
+    light *= distant ? .78 : (close ? .74 : .61);
+    float density = u.density * (.117+.385*pocket);
     SlipstreamStar out;
-    out.position = float4(clip * float2(1.0, -1.0), 0.0, 1.0);
-    out.uv = float2(corner.x, corner.y * 2.0 - 1.0);
+    out.position = float4((pixel/u.resolution*2.-1.)*float2(1.,-1.),0.,1.);
+    out.uv = uv;
+    out.size = float2(span,width);
     out.tint = tint;
-    out.intensity = intensity * smoothstep(0.,.11,cycle) * (1.-smoothstep(.90,1.,cycle));
-
-    // Glints are deliberately sparse; the continuous flutes carry the field.
-    float keep = clamp(u.density * 0.072, 0.012, 0.16);
-    if (ss_hash(key + 47u) > keep || intensity < 0.008) {
-        out.position = float4(2.4, 2.4, 0.0, 1.0);
-    }
+    out.intensity = light;
+    out.flare = close ? .88+.49*magnitude : .26+.51*magnitude;
+    out.focus = focus;
+    if (slipHash(key+13u) > density || light < .002) out.position=float4(2.,2.,0.,1.);
     return out;
 }
 
-fragment half4 starFragment(SlipstreamStar in [[stage_in]],
-                            constant FlightUniforms &u [[buffer(0)]]) {
-    float edge = 1.0 - smoothstep(0.42, 1.0, abs(in.uv.y));
-    float taper = smoothstep(0.0, 0.14, in.uv.x) * (1.0 - smoothstep(0.76, 1.0, in.uv.x));
-    float core = exp2(-in.uv.y * in.uv.y * 8.0);
-    float halo = exp2(-in.uv.y * in.uv.y * 1.75);
-    float light = in.intensity * edge * taper * (0.82 * core + 0.18 * halo);
-    float3 color = finishColor(max(in.tint * light, float3(0.0)), u);
-    return half4(half3(clamp(color, 0.0, 1.0)), 0.0);
+fragment half4 starFragment(SlipstreamStar in [[stage_in]],constant FlightUniforms &u [[buffer(0)]]) {
+    float along = saturate(in.uv.x/in.size.x);
+    float d = length(float2(in.uv.x-along*in.size.x,in.uv.y));
+    float profile = mix(sqrt(along),along*along,.62*in.focus);
+    float width = in.size.y*(.09+.91*profile);
+    float blur = sqrt(.21+width*width);
+    float core = exp2(-1.63*d*d/(blur*blur)) * width/blur;
+    float h = d / max(.57,in.size.y);
+    float halo = .31*exp2(-.29*h*h)+.111*exp2(-.089*h*h);
+    float3 spectrum = mix(in.tint*.94,float3(1.2,1.16,1.17),along*along*.58);
+    float3 c = spectrum*core + in.tint*halo*in.flare*u.glow;
+    // Tight white glint on the leading end, with cool spill along the trail.
+    float head = length(in.uv-float2(in.size.x,0.))/max(.64,in.size.y);
+    c += float3(.76,.94,1.) * (.368*exp2(-.84*head*head)+.092*exp2(-.109*head*head)*u.glow)*in.focus;
+    c *= in.intensity*(.116+.884*smoothstep(0.,.86,along));
+    return half4(half3(finishColor(c,u)),0.);
 }

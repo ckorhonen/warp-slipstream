@@ -2,7 +2,7 @@
 
 **Bank through ribbons of light**
 
-A bent sheet of cyan light opens into a deep blue channel. Long ribbons fold and fan out as the current changes direction. Let the current carry you from side to side, or hold your course to port or starboard.
+Bank through shafts of blue light. Clusters of distant stars give way to bright, fast trails as the current turns. Let the current carry you from side to side, or hold your course to port or starboard.
 
 Each frame is drawn live on your device. On Apple TV, press the center of the remote to choose a preset or fine-tune speed, light and color. Start a sleep timer for a quiet wind-down. On Mac, use full screen for an uninterrupted view, or pause and save a frame as a PNG.
 

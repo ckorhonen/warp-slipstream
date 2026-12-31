@@ -1,6 +1,7 @@
 #import <AppKit/AppKit.h>
 #import <ScreenSaver/ScreenSaver.h>
 #import <QuartzCore/QuartzCore.h>
+#import <Metal/Metal.h>
 
 static void check(BOOL ok, NSString *description) {
     fprintf(stdout,"%s %s\n", ok ? "PASS" : "FAIL", description.UTF8String);
@@ -27,6 +28,17 @@ static CAMetalLayer *surface(ScreenSaverView *view) {
 
 static NSUInteger frames(ScreenSaverView *view, NSString *key) {
     return [[view valueForKey:key] unsignedIntegerValue];
+}
+
+// Stop prevents new submissions. Work submitted before stop may still be
+// running. Queue an empty command buffer behind it before reading the count.
+static BOOL drainQueue(ScreenSaverView *view) {
+    id<MTLCommandQueue> queue = [view valueForKeyPath:@"renderer.queue"];
+    id<MTLCommandBuffer> marker = [queue commandBuffer];
+    if (!marker) return NO;
+    [marker commit];
+    [marker waitUntilCompleted];
+    return marker.status == MTLCommandBufferStatusCompleted;
 }
 
 static void exercise(Class cls, BOOL preview, BOOL visible) {
@@ -61,10 +73,13 @@ static void exercise(Class cls, BOOL preview, BOOL visible) {
     check(n>2, [NSString stringWithFormat:@"GPU completed %lu frames", (unsigned long)n]);
     if (visible) check(frames(view, @"presentedFrames")>2, @"window server presented frames");
     [view stopAnimation];
-    pump(.1);
+    BOOL stopped = !view.isAnimating && drainQueue(view);
     NSUInteger paused = frames(view, @"completedFrames");
-    pump(.12);
-    check(!view.isAnimating && frames(view, @"completedFrames")==paused, @"paused with a stable frame count");
+    // Simulate a late tick as well as the normal event loop while paused.
+    [view animateOneFrame];
+    pump(.22);
+    check(stopped && !view.isAnimating && drainQueue(view) &&
+          frames(view, @"completedFrames")==paused, @"paused with a stable frame count");
     [view startAnimation];
     pump(.35);
     check(view.isAnimating && frames(view, @"completedFrames")>paused+1, @"resumed GPU rendering");
