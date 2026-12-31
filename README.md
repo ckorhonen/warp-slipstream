@@ -1,8 +1,10 @@
 # Slipstream
 
-A bent sheet of cyan light opens into a deep blue channel. Long ribbons fold and fan out as the current changes direction.
+Follow a curve through a deep blue channel. Broad shafts of teal and white light sweep past as you bank into each turn.
 
 ![Slipstream rendered in Metal](Docs/preview.jpg)
+
+[Build checks](Docs/Verification.md) · [Apple TV controls](#apple-tv) · [Mac viewer](#mac-viewer)
 
 ## Mac screen saver
 
