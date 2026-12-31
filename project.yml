@@ -1,0 +1,68 @@
+name: Slipstream
+options:
+  deploymentTarget:
+    tvOS: "17.0"
+    macOS: "14.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    CURRENT_PROJECT_VERSION: 1
+    MARKETING_VERSION: "1.0"
+    PRODUCT_BUNDLE_IDENTIFIER: codes.v1be.slipstream
+    GENERATE_INFOPLIST_FILE: YES
+    INFOPLIST_KEY_CFBundleDisplayName: Slipstream
+    INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
+targets:
+  Slipstream:
+    type: application
+    platform: tvOS
+    sources:
+      - path: TV
+      - path: Shared
+      - path: Resources/Flight.msl
+        buildPhase: resources
+    settings:
+      base:
+        TARGETED_DEVICE_FAMILY: 3
+        ASSETCATALOG_COMPILER_APPICON_NAME: Brand
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: TV/Info.plist
+  SlipstreamMac:
+    type: application
+    platform: macOS
+    sources:
+      - path: Viewer
+      - path: Shared
+      - path: Resources/Flight.msl
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_NAME: Slipstream
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.entertainment
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_HARDENED_RUNTIME: YES
+        ENABLE_APP_SANDBOX: YES
+        ENABLE_USER_SELECTED_FILES: readwrite
+        CODE_SIGN_ENTITLEMENTS: Viewer/Viewer.entitlements
+  SlipstreamUITests:
+    type: bundle.ui-testing
+    platform: tvOS
+    sources: [TVTests]
+    dependencies:
+      - target: Slipstream
+    settings:
+      base:
+        TARGETED_DEVICE_FAMILY: 3
+        PRODUCT_BUNDLE_IDENTIFIER: codes.v1be.slipstream.uitests
+schemes:
+  Slipstream:
+    build:
+      targets:
+        Slipstream: all
+    test:
+      targets: [SlipstreamUITests]
+  SlipstreamMac:
+    build:
+      targets:
+        SlipstreamMac: all
