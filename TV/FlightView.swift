@@ -154,7 +154,7 @@ struct Cockpit: View {
             }
             .lineLimit(1).minimumScaleFactor(0.84)
             .font(.system(size: 30, weight: focused ? .semibold : .medium))
-            .padding(.horizontal, 21).frame(height: 74)
+            .padding(.horizontal, 18).frame(height: 62)
             .foregroundStyle(focused ? ink : Color.white)
             .background(focused ? Color.white : .clear, in: RoundedRectangle(cornerRadius: 22))
             .contentShape(Rectangle())

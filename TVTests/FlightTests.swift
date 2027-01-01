@@ -28,11 +28,25 @@ final class FlightTests: XCTestCase {
         shot.lifetime = .keepAlways
         add(shot)
         for (label, expected) in [("Color", "Nebula"), ("Speed", "1.25×"), ("Flow density", "105%"),
-                                 ("Light shafts", "110%"), ("Brightness", "95%"), ("Sleep timer", "15 min")] {
+                                 ("Light shafts", "110%"), ("Brightness", "95%"),
+                                 ("Frame rate", "Cinematic 24 fps"), ("Sleep timer", "15 min")] {
             remote.press(.down)
             let row = app.buttons[label]
             XCTAssertTrue(row.hasFocus)
+            if label == "Frame rate" {
+                XCTAssertEqual(app.buttons[label].value as? String, "Smooth 60 fps")
+            }
             remote.press(label == "Brightness" ? .left : .right)
+            if label == "Frame rate" {
+                XCTAssertEqual(app.buttons[label].value as? String, "Cinematic 24 fps")
+                let cinematic = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+                cinematic.name = "Cinematic"
+                cinematic.lifetime = .keepAlways
+                add(cinematic)
+                remote.press(.left)
+                XCTAssertEqual(app.buttons[label].value as? String, "Smooth 60 fps")
+                remote.press(.right)
+            }
             XCTAssertEqual(row.value as? String, expected)
         }
         XCTAssertTrue(screen.waitForExistence(timeout: 9))
@@ -50,6 +64,9 @@ final class FlightTests: XCTestCase {
         XCTAssertEqual(mode.value as? String, "Port")
         XCTAssertEqual(app.buttons["Speed"].value as? String, "1.25×")
         XCTAssertEqual(app.buttons["Sleep timer"].value as? String, "Off")
+        XCTAssertEqual(app.buttons["Frame rate"].value as? String, "Cinematic 24 fps")
+        remote.press(.right)
+        XCTAssertEqual(app.buttons["Frame rate"].value as? String, "Cinematic 24 fps")
         remote.press(.menu)
         XCTAssertTrue(screen.waitForExistence(timeout: 5))
     }

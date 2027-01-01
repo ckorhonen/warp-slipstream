@@ -3,7 +3,7 @@ import MetalKit
 
 enum Control: String, CaseIterable, Identifiable {
     case preset = "Flight preset", mode = "Course", color = "Color", speed = "Speed", density = "Flow density"
-    case glow = "Light shafts", brightness = "Brightness", timer = "Sleep timer"
+    case glow = "Light shafts", brightness = "Brightness", frameRate = "Frame rate", timer = "Sleep timer"
     var id: Self { self }
     var icon: String {
         switch self {
@@ -14,6 +14,7 @@ enum Control: String, CaseIterable, Identifiable {
         case .density: return "circle.grid.3x3"
         case .glow: return "sun.haze"
         case .brightness: return "sun.max"
+        case .frameRate: return "film"
         case .timer: return "moon"
         }
     }
@@ -35,25 +36,49 @@ struct Look: Codable, Equatable {
     var density = 100
     var glow = 100
     var brightness = 100
-    var preset: Int? { Self.presets.firstIndex { $0.1 == self } }
+    var frameRate = 60
+    var preset: Int? {
+        // Frame rate is independent of the scene preset.
+        var scene = self
+        scene.frameRate = 60
+        return Self.presets.firstIndex { $0.1 == scene }
+    }
     var valid: Bool {
         Self.modes.indices.contains(mode) && Self.colors.indices.contains(color) && (1...8).contains(speed) &&
-        (35...160).contains(density) && (40...160).contains(glow) && (35...100).contains(brightness)
+        (35...160).contains(density) && (40...160).contains(glow) && (35...100).contains(brightness) &&
+        [24, 60].contains(frameRate)
     }
     mutating func change(_ control: Control, by step: Int) {
         switch control {
         case .preset:
             let count = Self.presets.count
             let start = preset ?? (step > 0 ? -1 : 0)
+            let rate = frameRate
             self = Self.presets[(start + count + step) % count].1
+            frameRate = rate
         case .mode: mode = (mode + step + Self.modes.count) % Self.modes.count
         case .color: color = (color + step + Self.colors.count) % Self.colors.count
         case .speed: speed = min(8, max(1, speed + step))
         case .density: density = min(160, max(35, density + step * 5))
         case .glow: glow = min(160, max(40, glow + step * 10))
         case .brightness: brightness = min(100, max(35, brightness + step * 5))
+        case .frameRate: frameRate = frameRate == 60 ? 24 : 60
         case .timer: break
         }
+    }
+}
+
+extension Look {
+    private enum CodingKeys: String, CodingKey { case mode, color, speed, density, glow, brightness, frameRate }
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        mode = try container.decode(Int.self, forKey: .mode)
+        color = try container.decode(Int.self, forKey: .color)
+        speed = try container.decode(Int.self, forKey: .speed)
+        density = try container.decode(Int.self, forKey: .density)
+        glow = try container.decode(Int.self, forKey: .glow)
+        brightness = try container.decode(Int.self, forKey: .brightness)
+        frameRate = try container.decodeIfPresent(Int.self, forKey: .frameRate) ?? 60
     }
 }
 
@@ -114,6 +139,7 @@ struct Look: Codable, Equatable {
         case .density: return "\(look.density)%"
         case .glow: return "\(look.glow)%"
         case .brightness: return "\(look.brightness)%"
+        case .frameRate: return look.frameRate == 24 ? "Cinematic 24 fps" : "Smooth 60 fps"
         case .timer: return minutes == 0 ? "Off" : "\(minutes) min"
         }
     }
@@ -203,6 +229,7 @@ struct Look: Codable, Equatable {
     private func update() {
         renderer?.update(speed: Float(look.speed) / 4, density: Float(look.density) / 100,
                          glow: Float(look.glow) / 100, palette: look.color,
-                         brightness: Float(look.brightness) / 100, mode: look.mode)
+                         brightness: Float(look.brightness) / 100, mode: look.mode,
+                         frameRate: look.frameRate)
     }
 }
