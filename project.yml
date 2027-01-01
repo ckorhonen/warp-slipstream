@@ -24,6 +24,8 @@ targets:
         buildPhase: resources
     settings:
       base:
+        CURRENT_PROJECT_VERSION: 9
+        MARKETING_VERSION: "1.2"
         TARGETED_DEVICE_FAMILY: 3
         ASSETCATALOG_COMPILER_APPICON_NAME: Brand
         GENERATE_INFOPLIST_FILE: NO

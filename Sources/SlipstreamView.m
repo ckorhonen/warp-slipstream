@@ -1,6 +1,7 @@
 #import <QuartzCore/QuartzCore.h>
 #import <ScreenSaver/ScreenSaver.h>
 #import "SlipstreamRenderer.h"
+#import "CinematicSettings.h"
 
 @interface SlipstreamView : ScreenSaverView
 @property(atomic, readonly) uint64_t completedFrames;
@@ -12,14 +13,20 @@
     CAMetalLayer *_surface;
     CFTimeInterval _startTime;
     CFTimeInterval _elapsed;
+    uint64_t _lastFrameSlot;
     uint64_t _completedFrames;
     uint64_t _presentedFrames;
     BOOL _running;
+    NSInteger _frameRate;
+    NSWindow *_configurationSheet;
+    NSPopUpButton *_frameRatePopup;
 }
 
 - (instancetype)initWithFrame:(NSRect)frame isPreview:(BOOL)preview {
     self = [super initWithFrame:frame isPreview:preview];
     if (!self) return nil;
+    _frameRate = [SlipstreamCinematicSettings frameRateForBundle:[NSBundle bundleForClass:self.class]];
+    // Keep enough callbacks to place 24 frames accurately even on a 60 Hz display.
     self.animationTimeInterval = 1. / (preview ? 30. : 60.);
     NSError *error = nil;
     NSURL *resources = [NSBundle bundleForClass:self.class].resourceURL;
@@ -39,6 +46,44 @@
     [self.layer addSublayer:_surface];
     [self resizeSurface];
     return self;
+}
+
+- (BOOL)hasConfigureSheet {
+    return YES;
+}
+
+- (NSWindow *)configureSheet {
+    if (_configurationSheet) return _configurationSheet;
+    NSInteger rate = [SlipstreamCinematicSettings frameRateForBundle:[NSBundle bundleForClass:self.class]];
+    NSPopUpButton *popup = nil;
+    _configurationSheet = [SlipstreamCinematicSettings sheetForCurrentFrameRate:rate
+                                                                       target:self
+                                                             frameRateControl:&popup
+                                                                     okAction:@selector(saveFrameRate:)
+                                                                 cancelAction:@selector(cancelFrameRate:)];
+    _frameRatePopup = popup;
+    return _configurationSheet;
+}
+
+- (void)saveFrameRate:(id)sender {
+    (void)sender;
+    _frameRate = [SlipstreamCinematicSettings frameRateFromPopup:_frameRatePopup];
+    [SlipstreamCinematicSettings saveFrameRate:_frameRate forBundle:[NSBundle bundleForClass:self.class]];
+    _lastFrameSlot = UINT64_MAX;
+    [self finishOptions:NSModalResponseOK];
+}
+
+- (void)cancelFrameRate:(id)sender {
+    (void)sender;
+    [self finishOptions:NSModalResponseCancel];
+}
+
+- (void)finishOptions:(NSModalResponse)response {
+    NSWindow *sheet = _configurationSheet;
+    [sheet.sheetParent endSheet:sheet returnCode:response];
+    [sheet orderOut:nil];
+    _configurationSheet = nil;
+    _frameRatePopup = nil;
 }
 
 - (void)resizeSurface {
@@ -70,8 +115,10 @@
 
 - (void)startAnimation {
     if (_running) return;
+    _frameRate = [SlipstreamCinematicSettings frameRateForBundle:[NSBundle bundleForClass:self.class]];
     _running = YES;
     _startTime = CACurrentMediaTime();
+    _lastFrameSlot = UINT64_MAX;
     [super startAnimation];
     [self animateOneFrame];
 }
@@ -93,6 +140,14 @@
 
 - (void)animateOneFrame {
     if (!_running || !self.window || NSIsEmptyRect(self.bounds)) return;
+    CFTimeInterval now = CACurrentMediaTime();
+    CFTimeInterval sceneTime = _elapsed + (now - _startTime);
+    uint64_t slot = UINT64_MAX;
+    if (_frameRate == 24) {
+        slot = (uint64_t)(sceneTime * 24.0);
+        if (slot == _lastFrameSlot) return;
+        sceneTime = (CFTimeInterval)slot / 24.0;
+    }
     @autoreleasepool {
         id<CAMetalDrawable> drawable = [_surface nextDrawable];
         if (!drawable) return;
@@ -104,7 +159,7 @@
             }
         }];
         id<MTLCommandBuffer> cmd = [_renderer encodeInto:drawable.texture
-                                               atSeconds:_elapsed+(CACurrentMediaTime() - _startTime)
+                                               atSeconds:sceneTime
                                                 drawable:drawable];
         [cmd addCompletedHandler:^(id<MTLCommandBuffer> buffer) {
             SlipstreamView *view = weakView;
@@ -113,6 +168,7 @@
             }
         }];
         [cmd commit];
+        if (cmd) _lastFrameSlot = slot;
     }
 }
 @end

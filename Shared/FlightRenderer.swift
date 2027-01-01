@@ -10,6 +10,22 @@ private extension MTKView {
 import UIKit
 #endif
 
+/// The display may round a 24 Hz request to 20 or 30. Keep the normal display
+/// callbacks and draw only when the next 1/24-second scene sample is due.
+struct FlightCadence {
+    private var elapsed: TimeInterval = 0
+    private var lastSample: Int64?
+
+    mutating func step(elapsed delta: TimeInterval) -> TimeInterval? {
+        elapsed += max(0, delta)
+        // Tolerate floating-point roundoff at exact frame boundaries.
+        let sample = Int64((elapsed * 24 + 1e-8).rounded(.down))
+        guard sample != lastSample else { return nil }
+        defer { lastSample = sample }
+        return Double(sample - (lastSample ?? sample)) / 24
+    }
+}
+
 /// The real-time flight field used by the Apple TV scene.
 ///
 /// The class deliberately keeps time in the renderer instead of deriving it
@@ -56,6 +72,8 @@ public final class FlightRenderer: NSObject, MTKViewDelegate {
     private var currentPalette = 0
     private var targetPalette = 0
     private var paletteMix: Float = 1
+    private var frameRate = 60
+    private var cadence = FlightCadence()
 
     /// Creates the renderer, compiling the bundled Metal source for this device.
     public init?(view: MTKView) {
@@ -136,7 +154,8 @@ public final class FlightRenderer: NSObject, MTKViewDelegate {
 
     /// Update the persisted scene choices. Values are intentionally clamped
     /// here so a restored preference cannot make the shader unstable.
-    public func update(speed: Float, density: Float, glow: Float, palette: Int, brightness: Float = 1, mode: Int = 0) {
+    public func update(speed: Float, density: Float, glow: Float, palette: Int, brightness: Float = 1, mode: Int = 0, frameRate: Int = 60) {
+        setFrameRate(frameRate)
         self.mode = UInt32(min(2, max(0, mode)))
         targetSpeed = speed.clamped(to: 0.25...2)
         targetDensity = density.clamped(to: 0.35...1.6)
@@ -160,6 +179,15 @@ public final class FlightRenderer: NSObject, MTKViewDelegate {
             paletteMix = 1
             view?.setNeedsDisplay()
         }
+    }
+
+    /// Selects the display cadence without changing the flight's physical speed.
+    /// Duplicate callbacks are rejected before a drawable or command buffer is allocated.
+    private func setFrameRate(_ requested: Int) {
+        let next = requested == 24 ? 24 : 60
+        guard frameRate != next else { return }
+        frameRate = next
+        cadence = FlightCadence()
     }
 
     /// Starts or smoothly fades the field without discarding the saved settings.
@@ -189,25 +217,32 @@ public final class FlightRenderer: NSObject, MTKViewDelegate {
     }
 
     public func draw(in view: MTKView) {
-        guard let drawable = view.currentDrawable,
-              let descriptor = view.currentRenderPassDescriptor,
-              let commandBuffer = commandQueue.makeCommandBuffer(),
-              let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: descriptor) else { return }
-
         let now = CACurrentMediaTime()
-        let delta = min(max(now - (lastDrawTime ?? now), 0), 1.0 / 15.0)
+        let elapsed = max(0, now - (lastDrawTime ?? now))
         lastDrawTime = now
+        // Paused settings edits need a fresh image at the same point in time.
         if !paused {
-            let response = Float(1 - exp(-Double(delta) * 7))
+            let simulationDelta: Double
+            if frameRate == 24 {
+                guard let step = cadence.step(elapsed: elapsed) else { return }
+                simulationDelta = step
+            } else {
+                simulationDelta = min(elapsed, 1.0 / 15.0)
+            }
+            let response = Float(1 - exp(-simulationDelta * 7))
             currentSpeed += (targetSpeed - currentSpeed) * response
             currentDensity += (targetDensity - currentDensity) * response
             currentGlow += (targetGlow - currentGlow) * response
             currentBrightness += (targetBrightness - currentBrightness) * response
-            flightTime += delta * Double(currentSpeed)
+            flightTime += simulationDelta * Double(currentSpeed)
             paletteMix = min(1, paletteMix + response * 0.72)
             if paletteMix >= 1 { currentPalette = targetPalette }
         }
 
+        guard let drawable = view.currentDrawable,
+              let descriptor = view.currentRenderPassDescriptor,
+              let commandBuffer = commandQueue.makeCommandBuffer(),
+              let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: descriptor) else { return }
         let total = Float(fmod(flightTime, 64 * 16_777_216))
         let epoch = floor(total / 64)
         var uniforms = Uniforms(resolution: SIMD2(Float(view.drawableSize.width), Float(view.drawableSize.height)),

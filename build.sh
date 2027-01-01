@@ -8,9 +8,9 @@ base=(-mmacosx-version-min=13.0 -fobjc-arc -O2 -Wall -Wextra -Werror -I Sources 
 native=(-framework ScreenSaver -framework AppKit)
 clang "${base[@]}" "${native[@]}" Tools/Render.m -o build/render
 clang "${base[@]}" "${native[@]}" Tests/HostCheck.m -o build/HostCheck
-clang "${base[@]}" "${native[@]}" -arch arm64 -arch x86_64 -bundle Sources/SlipstreamRenderer.m Sources/SlipstreamView.m -o "$contents/MacOS/Slipstream"
-cp Sources/Info.plist "$contents/"
-cp Resources/Flight.msl Resources/thumbnail.png Resources/thumbnail@2x.png "$contents/Resources/"
+clang "${base[@]}" "${native[@]}" -arch arm64 -arch x86_64 -bundle Sources/SlipstreamRenderer.m Sources/CinematicSettings.m Sources/SlipstreamView.m -o "$contents/MacOS/Slipstream"
+cp -X Sources/Info.plist "$contents/"
+cp -X Resources/Flight.msl Resources/thumbnail.png Resources/thumbnail@2x.png "$contents/Resources/"
 plutil -lint "$contents/Info.plist"
 # A synced Documents folder may set FinderInfo on a new bundle directory.
 if xattr -p com.apple.FinderInfo "$bundle" >/dev/null 2>&1; then

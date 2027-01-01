@@ -2,15 +2,17 @@
 
 Bank through a deep blue channel. Broad shafts of light sweep across your path as stars rush past at different speeds.
 
-**[Watch the 15-second preview (MP4)](https://github.com/ckorhonen/warp-slipstream/releases/download/mac-v1.1.0-rc.7/slipstream-1080p60.mp4)** · [Download for Mac](https://github.com/ckorhonen/warp-slipstream/releases/download/mac-v1.1.0-rc.7/slipstream-macOS.zip) · [1.1 Preview 7 and checksums](https://github.com/ckorhonen/warp-slipstream/releases/tag/mac-v1.1.0-rc.7)
+**[Download for Mac](https://github.com/ckorhonen/warp-slipstream/releases/download/mac-v1.2.0/slipstream-macOS.zip)** · [Cinematic · 24 fps](https://github.com/ckorhonen/warp-slipstream/releases/download/mac-v1.2.0/slipstream-1080p24.mp4) · [Smooth · 60 fps](https://github.com/ckorhonen/warp-slipstream/releases/download/mac-v1.2.0/slipstream-1080p60.mp4) · [Checksums](https://github.com/ckorhonen/warp-slipstream/releases/tag/mac-v1.2.0)
 
-[![Stars banking through a deep blue channel of light. Watch Slipstream in motion.](Docs/preview.jpg)](https://github.com/ckorhonen/warp-slipstream/releases/download/mac-v1.1.0-rc.7/slipstream-1080p60.mp4)
+[![Stars banking through a deep blue channel of light. Watch Slipstream in motion.](Docs/preview.jpg)](https://github.com/ckorhonen/warp-slipstream/releases/download/mac-v1.2.0/slipstream-1080p60.mp4)
 
 [Build checks](Docs/Verification.md) · [Apple TV controls](#apple-tv) · [Mac viewer](#mac-viewer)
 
 ## Install on Mac
 
 Unzip **slipstream-macOS.zip** and double-click **Slipstream.saver**. Choose **Install for this user** if prompted, then select **Slipstream** in System Settings under Screen Saver. The download is signed and notarized for Apple silicon and Intel Macs with Metal on macOS 13 or later.
+
+Open **Options** and choose **Cinematic (24 fps)** or **Smooth (60 fps)**, then save. Smooth is the default. Both modes cover the same distance in the same time. The small settings preview normally runs at up to 30 fps.
 
 To uninstall, select a different screen saver and remove `Slipstream.saver` from `~/Library/Screen Savers/`.
 
@@ -37,6 +39,7 @@ Open **Slipstream.xcodeproj** and select **Slipstream** on a tvOS 17 or later si
 | Flow density | 35–160% |
 | Light shafts | 40–160% |
 | Brightness | 35–100% |
+| Frame rate | Smooth 60 fps (default) or Cinematic 24 fps |
 | Sleep timer | Off, 15, 30, 60 or 90 minutes |
 
 ![Apple TV simulator controls](Docs/controls.jpg)
